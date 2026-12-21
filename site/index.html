@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Flourish</title>
+<meta name="description" content="Reminders, notes, goals and budget in one place.">
+<meta name="theme-color" content="#3B2A4A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Flourish">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<script>
+// Colour, light/dark and font. Saved on this device (and synced through the account by app.js).
+window.LOOK = {
+  colors: {
+    plum:["#3B2A4A","#C9B2E0","Plum"], rose:["#B0446A","#F2A7C0","Rose"], coral:["#C2553B","#F4A58E","Coral"],
+    gold:["#9A6200","#F0B65A","Gold"], green:["#2F6F4F","#8FD4AE","Green"], teal:["#1F6F78","#86D0D8","Teal"],
+    blue:["#2E5BA8","#9DB8F0","Blue"], navy:["#1E2A4A","#A9B6DA","Navy"], black:["#222222","#E6E6E6","Black"],
+    lavender:["#6B4FA0","#C7B5EA","Lavender"], berry:["#8E2C6B","#E59BCB","Berry"], wine:["#7A1F33","#E39AA8","Wine"],
+    orange:["#B85A0E","#F6B27A","Orange"], mint:["#1E7A66","#8FE0C9","Mint"], sky:["#1D74B8","#9FD0F5","Sky"], cocoa:["#5C3A21","#D9B79B","Cocoa"]
+  },
+  fonts: {
+    classic:["Classic","Bricolage Grotesque","Figtree",""],
+    modern:["Modern","Poppins","Poppins","Poppins:wght@400;500;600;700"],
+    rounded:["Rounded","Nunito","Nunito","Nunito:wght@400;500;600;700;800"],
+    soft:["Soft","Quicksand","Quicksand","Quicksand:wght@400;500;600;700"],
+    elegant:["Elegant","Playfair Display","Lato","Playfair+Display:wght@600;700&family=Lato:wght@400;700"],
+    bookish:["Bookish","Lora","Lora","Lora:wght@400;500;600;700"]
+  },
+  get() { try { return JSON.parse(localStorage.getItem("flourish-look") || "{}"); } catch { return {}; } },
+  apply(l) {
+    l = l || this.get();
+    const r = document.documentElement, c = l.color === "custom" && /^#[0-9a-f]{6}$/i.test(l.custom || "") ? [l.custom, `color-mix(in srgb, ${l.custom} 50%, #fff)`, "Mine"] : this.colors[l.color] || this.colors.plum, f = this.fonts[l.font] || this.fonts.classic;
+    const mode = l.mode || "auto"; r.dataset.mode = mode;
+    const dark = mode === "dark" || (mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    const a = dark ? c[1] : c[0];
+    r.style.setProperty("--accent", a);
+    r.style.setProperty("--accent-ink", dark ? "#16121A" : "#FFFFFF");
+    r.style.setProperty("--mine", dark ? `color-mix(in srgb, ${c[1]} 42%, #000)` : c[0]);
+    if (f[3] && !document.getElementById("font-" + l.font)) {
+      const k = document.createElement("link"); k.rel = "stylesheet"; k.id = "font-" + l.font;
+      k.href = `https://fonts.googleapis.com/css2?family=${f[3]}&display=swap`; document.head.append(k);
+    }
+    r.style.setProperty("--f-display", `"${f[1]}",ui-rounded,system-ui,sans-serif`);
+    r.style.setProperty("--f-body", `"${f[2]}",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? "#141018" : c[0];
+  },
+  set(part) { const l = { ...this.get(), ...part }; try { localStorage.setItem("flourish-look", JSON.stringify(l)); } catch {} this.apply(l); return l; }
+};
+LOOK.apply();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => LOOK.apply());
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/styles.css?v=2026-12-21-2215">
+<script type="module" src="/app.js?v=2026-12-21-2215"></script>
+</head>
+<body>
+<div id="app">
+
+  <!-- Loading -->
+  <section id="screen-loading" class="screen center"><div class="brand big">Flourish</div>
+    <div id="boot-help" hidden style="max-width:320px;text-align:center;margin-top:18px;line-height:1.5">
+      <p>Flourish is taking long to open.</p>
+      <button type="button" class="btn primary" onclick="location.reload()">Try again</button>
+      <p class="muted small" style="margin-top:12px">Still stuck? Check your internet, then update your iPhone/iPad (Settings › General › Software Update) or open Flourish in Chrome.</p>
+    </div>
+  </section>
+  <script>setTimeout(function(){var l=document.getElementById("screen-loading");if(!window.__flOK&&l&&!l.hidden){document.getElementById("boot-help").hidden=false;}},12000);</script>
+
+  <!-- Shared reminder (works without an account) -->
+  <section id="screen-share" class="screen center" hidden>
+    <div class="card narrow stack">
+      <div class="eyebrow" id="share-from">A reminder for you</div>
+      <h1 class="h1" id="share-title"></h1>
+      <div class="share-when" id="share-when"></div>
+      <p class="muted" id="share-notes"></p>
+      <a class="btn primary" id="share-gcal" target="_blank" rel="noopener">📅 Add to Google Calendar</a>
+      <a class="btn" id="share-ics" download="reminder.ics">📱 Add to phone calendar (iPhone & others)</a>
+      <button class="btn" id="share-save" type="button">Save in my Flourish</button>
+      <p class="error" id="share-error" hidden></p>
+      <a class="link" href="/" id="share-home">Open Flourish</a>
+    </div>
+  </section>
+
+  <section id="screen-list" class="screen center" hidden>
+    <div class="card narrow stack">
+      <div class="eyebrow" id="sl-from">A shopping list for you</div>
+      <h1 class="h1" id="sl-title">Shopping list</h1>
+      <p class="muted small">Tick things off as you buy them. Ticks stay on this phone only.</p>
+      <ul class="list" id="sl-items"></ul>
+      <a class="link" href="/" id="sl-home">Open Flourish</a>
+    </div>
+  </section>
+
+  <!-- Sign in -->
+  <section id="screen-auth" class="screen center" hidden>
+    <div class="card narrow">
+      <div class="brand">Flourish</div>
+      <p class="muted" id="auth-lead">Your reminders, notes, goals and budget in one place.</p>
+      <div class="seg" role="tablist">
+        <button id="tab-signin" class="on" type="button">Sign in</button>
+        <button id="tab-signup" type="button">Create account</button>
+      </div>
+      <form id="auth-form" class="stack">
+        <label id="name-wrap" hidden>Your name<input id="auth-name" autocomplete="name" maxlength="40"></label>
+        <div id="gender-wrap" class="gender-pick" hidden>
+          <span class="muted small">This Flourish is for a</span>
+          <div class="seg"><button type="button" data-g="f">👩 Woman</button><button type="button" data-g="m">👨 Man</button></div>
+        </div>
+        <label>Email<input id="auth-email" type="email" autocomplete="email" required></label>
+        <label>Password<input id="auth-pass" type="password" autocomplete="current-password" minlength="6" required></label>
+        <button class="btn primary" id="auth-submit" type="submit">Sign in</button>
+        <button class="link" id="auth-reset" type="button">Forgot password?</button>
+        <p class="error" id="auth-error" hidden></p>
+        <p class="muted small auth-legal">By using Flourish you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, <a href="/privacy.html" target="_blank" rel="noopener">Privacy policy</a> and <a href="/disclaimer.html" target="_blank" rel="noopener">Disclaimer</a>. New here? Read the <a href="/manual.html" target="_blank" rel="noopener">user manual</a>.</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- Join a group -->
+  <section id="screen-join" class="screen center" hidden>
+    <div class="card narrow stack">
+      <div class="eyebrow">Group invite</div>
+      <h1 class="h1" id="join-name">Join group</h1>
+      <p class="muted" id="join-by"></p>
+      <button class="btn primary" id="join-go" type="button">Join group</button>
+      <button class="link" id="join-skip" type="button">Not now</button>
+      <p class="error" id="join-error" hidden></p>
+    </div>
+  </section>
+
+  <!-- Main -->
+  <section id="screen-main" class="screen" hidden>
+    <header class="top">
+      <button class="icon" id="side-show" type="button" aria-label="Show the side panel" title="Show the panel" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="icon" id="back" type="button" aria-label="Back" hidden>‹</button>
+      <div class="grow">
+        <div class="title" id="top-title">Reminders</div>
+        <div class="sub" id="top-sub"></div>
+      </div>
+      <button class="icon" id="group-people" type="button" aria-label="Members" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6 6 0 0 0-4-5.6"/></svg>
+      </button>
+      <button class="icon" id="search-btn" type="button" aria-label="Search everything" title="Search everything"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+      <button class="icon eye" id="eye" type="button" aria-label="Show amounts" title="Show / hide amounts"></button>
+      <span class="av" id="me-av" role="button" tabindex="0" aria-label="My profile"></span>
+    </header>
+    <div class="banner" id="due-banner" hidden><span class="grow" id="due-text"></span><button type="button" class="btn small" id="due-done">Done</button></div>
+
+    <!-- Today: everything at a glance -->
+    <div class="view scroll" id="view-today">
+      <div class="td-hello"><div class="td-hi" id="td-hi"></div><div class="muted" id="td-date"></div></div>
+      <div class="card td-card td-quote" id="td-quote" data-tc="quote" hidden></div>
+      <div class="td-stats" id="td-stats" data-tc="stats"></div>
+      <div class="card td-alerts clickable" id="td-alerts" hidden></div>
+      <div class="card td-card" data-tc="three">
+        <div class="sav-head"><h2 class="h2">☀️ My 3 things today</h2><span class="muted small" id="td-mood-l"></span></div>
+        <div class="td-moods" id="td-moods" role="radiogroup" aria-label="How I feel today"></div>
+        <ol class="td-three" id="td-three"></ol>
+        <div class="jr-bar"><span class="muted small" id="td3-status"></span><button class="btn small primary" id="td3-save" type="button">✓ Done</button></div>
+        <label class="check-row td-nudge"><input type="checkbox" id="td-nudge"> <span id="td-nudge-l">Remind me every morning at 7:30</span></label>
+      </div>
+      <div class="card td-card" data-tc="rems">
+        <div class="sav-head"><h2 class="h2">⏰ Today</h2><button class="link" type="button" data-go="reminders">All reminders ›</button></div>
+        <ul class="list" id="td-rems"></ul>
+      </div>
+      <div class="card td-card" id="td-proj-card" data-tc="proj" hidden>
+        <div class="sav-head"><h2 class="h2">📁 Project tasks due</h2><button class="link" type="button" data-go="projects">Projects ›</button></div>
+        <ul class="list" id="td-proj"></ul>
+      </div>
+      <div class="card td-card" id="td-bills-card" data-tc="bills" hidden>
+        <div class="sav-head"><h2 class="h2">💡 Bills coming up</h2><button class="link" type="button" data-go="budget">Budget ›</button></div>
+        <ul class="list" id="td-bills"></ul>
+      </div>
+      <div class="card td-card" data-tc="habits">
+        <div class="sav-head"><h2 class="h2">🔁 Habits</h2><button class="link" type="button" data-go="habits">Manage ›</button></div>
+        <ul class="list" id="td-habits"></ul>
+      </div>
+      <div class="card td-card" data-tc="journal">
+        <div class="sav-head"><h2 class="h2">📓 One line for today</h2><button class="link" type="button" data-go="journal">Journal ›</button></div>
+        <textarea id="td-journal" rows="2" maxlength="500" placeholder="What happened today? What are you grateful for?"></textarea>
+        <div class="jr-bar"><span class="muted small jr-status" data-for="td-journal"></span><button class="btn small primary jr-save" type="button" data-for="td-journal">Save</button></div>
+        <div class="td-look" id="td-look" hidden></div>
+      </div>
+      <button class="td-review" id="td-review" type="button" hidden></button>
+      <div class="card td-card" id="td-bdays-card" data-tc="bdays" hidden>
+        <div class="sav-head"><h2 class="h2">🎉 Birthdays coming up</h2><button class="link" type="button" data-go="people">All ›</button></div>
+        <ul class="list" id="td-bdays"></ul>
+      </div>
+    </div>
+
+    <!-- Reminders -->
+    <div class="view scroll" id="view-reminders" hidden>
+      <button class="btn primary wide" id="new-rem" type="button">+ New reminder</button>
+      <ul class="list" id="rem-list"></ul>
+      <div class="empty" id="rem-empty"><strong>No reminders yet</strong>Add one for a bill, a birthday or a call. You can send any reminder to someone as a link.</div>
+      <details id="rem-done-wrap"><summary>Done</summary><ul class="list" id="rem-done"></ul></details>
+    </div>
+
+    <!-- Notes -->
+    <div class="view scroll" id="view-notes" hidden>
+      <button class="btn primary wide" id="new-note" type="button">+ New note</button>
+      <div class="notes-grid" id="note-grid"></div>
+      <div class="empty" id="note-empty"><strong>No notes yet</strong>Write ideas, lists or anything you want to keep. Add photos too.</div>
+    </div>
+
+    <!-- Goals: before my birthday + 2027 -->
+    <!-- Finances: accounts, spent, budget -->
+    <div class="view scroll" id="view-finances" hidden>
+      <div class="seg gseg fin-seg" role="tablist">
+        <button data-fin="accounts" class="on" type="button">💳 Accounts</button>
+        <button data-fin="spent" type="button">🧾 Spent</button>
+        <button data-fin="budget" type="button">📊 Budget</button>
+        <button data-fin="summary" type="button">📈 Summary</button>
+        <button data-fin="shopping" type="button">🛒 Shopping</button>
+        <button data-fin="chama" type="button">🤝 Chama</button>
+        <button data-fin="owed" type="button">💸 Owed to me</button>
+        <button data-fin="subs" type="button">📺 Subscriptions</button>
+      </div>
+      <div id="fin-accounts">
+      <div class="mn-hero">
+        <span class="sp-cap">Total in all my accounts</span>
+        <div class="sp-big" id="mn-total">KSh 0</div>
+        <div class="gh-foot"><span id="mn-month"></span></div>
+      </div>
+      <div class="mn-list" id="mn-list"></div>
+      <button class="btn wide" id="mn-add" type="button">+ Add another account</button>
+      </div>
+      <div id="fin-spent" hidden>
+      <div class="bud-month">
+        <button class="icon" id="sp-prev" type="button" aria-label="Previous month">‹</button>
+        <div class="grow" id="sp-label"></div>
+        <button class="icon" id="sp-next" type="button" aria-label="Next month">›</button>
+      </div>
+      <div class="seg gseg bud-weeks" id="sp-weeks" role="tablist" aria-label="Week">
+        <button type="button" data-sw="0">Month</button>
+        <button type="button" data-sw="1">Wk 1</button>
+        <button type="button" data-sw="2">Wk 2</button>
+        <button type="button" data-sw="3">Wk 3</button>
+        <button type="button" data-sw="4">Wk 4</button>
+        <button type="button" data-sw="5">Wk 5</button>
+      </div>
+      <div class="bud-range" id="sp-range"></div>
+      <div class="sp-hero">
+        <span class="sp-cap" id="sp-cap">Spent this month</span>
+        <div class="sp-big" id="sp-month"></div>
+        <div class="bud-grid">
+          <div><span>Today</span><b id="sp-today"></b></div>
+          <div><span id="sp-week-l">This week</span><b id="sp-week"></b></div>
+          <div><span id="sp-budget-l">Month budget</span><b id="sp-budget"></b></div>
+          <div><span id="sp-left-l">Left in budget</span><b id="sp-left"></b></div>
+        </div>
+        <div class="gh-bar"><span id="sp-fill"></span></div>
+        <div class="gh-foot"><span id="sp-count"></span><span id="sp-wk-budget"></span></div>
+      </div>
+      <div class="sp-alerts" id="sp-alerts" hidden></div>
+      <div class="row wrap sp-tools"><button class="btn" id="sp-mpesa" type="button">📩 Paste M-Pesa SMS</button><button class="btn" type="button" onclick="document.getElementById('ow-split').click()">➗ Split a bill</button></div>
+      <form class="sp-add" id="sp-add">
+        <input id="sp-what" maxlength="80" placeholder="What did you buy? e.g. Lunch" autocomplete="off" required>
+        <input id="sp-amt" type="number" inputmode="decimal" min="0" step="any" placeholder="KSh" required>
+        <select id="sp-cat" aria-label="Category"></select>
+        <input id="sp-date" type="date" aria-label="Date">
+        <button class="btn primary" id="sp-submit" type="submit">Add</button>
+        <button class="btn" id="sp-cancel" type="button" hidden>Cancel</button>
+      </form>
+      <div class="sp-quick" id="sp-quick"></div>
+      <div class="sav-card sp-break" id="sp-break" hidden>
+        <div class="sav-head"><h2 class="h2">Where your money went</h2><span class="muted small" id="sp-break-l"></span></div>
+        <ul class="sp-bars" id="sp-bars"></ul>
+      </div>
+      <ul class="list" id="sp-list"></ul>
+      <div class="empty" id="sp-empty"><strong>Nothing spent yet this month</strong>Every time you spend, add it here: what it was and how much. The totals add up as you go.</div>
+      </div>
+      <div id="fin-shopping" hidden>
+        <form class="bud-add" id="sh-add">
+          <input id="sh-name" maxlength="60" placeholder="Add item, e.g. Sugar 2kg" autocomplete="off" required>
+          <input id="sh-price" type="number" inputmode="decimal" min="0" step="any" placeholder="KSh (optional)">
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <ul class="list" id="sh-list"></ul>
+        <div class="empty" id="sh-empty"><strong>Your shopping list is empty</strong>Add what you need to buy. Tick things as you buy them, then send the ticked ones to Spent in one tap.</div>
+        <div class="row wrap sh-acts">
+          <button class="btn primary" id="sh-tospent" type="button" hidden></button>
+          <button class="btn" id="sh-share" type="button">🔗 Send list</button>
+          <button class="btn" id="sh-clear" type="button" hidden>Clear ticked</button>
+          <button class="btn primary" id="sh-done" type="button">✓ Done</button>
+        </div>
+      </div>
+      <div id="fin-chama" hidden>
+        <div id="ch-list"></div>
+        <div class="empty" id="ch-empty"><strong>No chama yet</strong>Add your chama: how much you each put in, and the order people receive.</div>
+        <button class="btn wide" id="ch-add" type="button">+ Add a chama</button>
+      </div>
+      <div id="fin-owed" hidden>
+        <div class="mn-hero ow-hero"><span class="sp-cap">People owe me</span><div class="sp-big" id="ow-total">KSh 0</div><div class="gh-foot"><span id="ow-count"></span></div></div>
+        <div id="ow-list"></div>
+        <div class="empty" id="ow-empty"><strong>Nobody owes you money</strong>When you lend money, add it here so you never forget.</div>
+        <button class="btn wide" id="ow-add" type="button">+ Someone owes me</button>
+        <button class="btn wide" id="ow-split" type="button">➗ Split a bill with friends</button>
+      </div>
+      <div id="fin-subs" hidden>
+        <div class="mn-hero"><span class="sp-cap">Subscriptions cost me</span><div class="sp-big" id="sb-total">KSh 0</div><div class="gh-foot"><span id="sb-year"></span></div></div>
+        <ul class="list" id="sb-list"></ul>
+        <div class="empty" id="sb-empty"><strong>No subscriptions yet</strong>Add Netflix, Showmax, data bundles, gym, apps. You'll get a reminder the day before each renews.</div>
+        <button class="btn wide" id="sb-add" type="button">+ Add a subscription</button>
+      </div>
+      <div id="fin-summary" hidden>
+        <div class="bud-month">
+          <button class="icon" id="sum-prev" type="button" aria-label="Previous month">‹</button>
+          <div class="grow" id="sum-label"></div>
+          <button class="icon" id="sum-next" type="button" aria-label="Next month">›</button>
+        </div>
+        <div id="sum-body"></div>
+        <button class="btn wide" id="sum-year" type="button">✨ My year in review</button>
+        <div class="sav-card">
+          <h2 class="h2">⬇️ Backup &amp; export</h2>
+          <p class="muted small">Download all your accounts, budgets and spending. Keep a copy or send it to someone.</p>
+          <div class="row wrap"><button class="btn primary" id="exp-xlsx" type="button">📗 Excel (everything)</button><button class="btn" id="exp-pdf" type="button">🖨 PDF of this month</button></div>
+        </div>
+      </div>
+      <div id="fin-budget" hidden>
+      <div id="budget-box">
+        <div class="bud-month">
+          <button class="icon" id="bud-prev" type="button" aria-label="Previous month">‹</button>
+          <div class="grow" id="bud-label"></div>
+          <button class="icon" id="bud-next" type="button" aria-label="Next month">›</button>
+        </div>
+        <div class="seg gseg bud-weeks" id="bud-weeks" role="tablist" aria-label="Week">
+          <button type="button" data-bw="0">Month</button>
+          <button type="button" data-bw="1">Wk 1</button>
+          <button type="button" data-bw="2">Wk 2</button>
+          <button type="button" data-bw="3">Wk 3</button>
+          <button type="button" data-bw="4">Wk 4</button>
+          <button type="button" data-bw="5">Wk 5</button>
+        </div>
+        <div class="bud-range" id="bud-range"></div>
+        <div class="bud-hero">
+          <div class="bud-income"><span>Income this month</span><button class="link" id="bud-income" type="button"></button></div>
+          <div class="bud-grid">
+            <div><span id="bud-total-l">Total budget</span><b id="bud-total"></b></div>
+            <div><span>Paid</span><b id="bud-paid"></b></div>
+            <div><span>Still to pay</span><b id="bud-left"></b></div>
+            <div><span id="bud-bal-l">Left from income</span><b id="bud-bal"></b></div>
+          </div>
+          <div class="gh-bar"><span id="bud-fill"></span></div>
+          <div class="gh-foot"><span id="bud-count"></span><span id="bud-monthsum"></span></div>
+        </div>
+        <form class="bud-add" id="bud-add">
+          <input id="bud-name" maxlength="80" placeholder="Item, e.g. Rent" autocomplete="off" required>
+          <input id="bud-amt" type="number" inputmode="decimal" min="0" step="any" placeholder="KSh" required>
+          <input id="bud-due" type="number" inputmode="numeric" min="1" max="31" step="1" placeholder="Due day" title="Day of the month it's due (optional) — you get a reminder the day before" aria-label="Due day of month">
+          <button class="btn primary" id="bud-submit" type="submit">Add</button>
+          <button class="btn" id="bud-cancel" type="button" hidden>Cancel</button>
+        </form>
+        <button class="btn wide" id="bud-copy" type="button" hidden>Copy last month's budget</button>
+        <button class="btn wide" id="bud-copyw" type="button" hidden></button>
+        <ul class="list" id="bud-list"></ul>
+        <div class="empty" id="bud-empty"><strong>No budget for this month yet</strong>Add your income, then each thing you'll spend on: rent, food, transport.</div>
+        <div class="sav-card health-card">
+          <div class="sav-head"><h2 class="h2">🩺 Health cover</h2><span class="muted small" id="hc-month"></span></div>
+          <div class="fund-row">
+            <div class="fund-top">
+              <button class="check" id="hc-paid" type="button" aria-label="Mark paid"></button>
+              <div class="grow"><div class="what" id="hc-name">Health cover</div><div class="meta" id="hc-meta"></div></div>
+              <div class="sav-amt" id="hc-amt"></div>
+            </div>
+            <div class="fund-foot"><span id="hc-note"></span><span class="fund-acts"><button class="link" id="hc-edit" type="button">Edit</button></span></div>
+          </div>
+        </div>
+        <div class="sav-card fund-card">
+          <div class="sav-head"><h2 class="h2">🔥 Every few months</h2><button class="link" id="fund-add" type="button">+ Add</button></div>
+          <p class="muted small">Things you pay every few months, like gas. Put a little aside each month so it's ready.</p>
+          <ul class="sav-list" id="fund-list"></ul>
+        </div>
+        <div class="sav-card">
+          <div class="sav-head"><h2 class="h2">🏦 Savings</h2><span class="muted small" id="sav-month-total"></span></div>
+          <p class="muted small">Tap an account to enter what you put in this month.</p>
+          <ul class="sav-list" id="sav-list"></ul>
+          <div class="sav-foot"><span>Saved in total so far</span><b id="sav-all"></b></div>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <div class="view scroll" id="view-goals" hidden>
+      <div class="seg gseg" role="tablist">
+        <button data-glist="bday" class="on" type="button">🎂 Birthday</button>
+        <button data-glist="monthly" type="button">📅 Monthly</button>
+        <button data-glist="y2027" type="button">✨ 2027</button>
+        <button data-glist="vision" type="button">🌟 Vision</button>
+        <button data-glist="wish" type="button">🎁 Wishlist</button>
+        <button data-glist="projects" type="button">📁 Projects</button>
+      </div>
+      <div id="proj-box" hidden>
+        <div id="pj-form-wrap"></div>
+        <button class="btn primary wide" id="pj-add" type="button">+ New project</button>
+        <div id="pj-list"></div>
+        <div class="empty" id="pj-empty"><strong>No projects yet</strong>Plan anything bigger than a to-do: a business launch, a move, a course, an event. Break it into tasks and watch the progress bar fill.</div>
+        <details class="pj-done-wrap" id="pj-done-wrap" hidden><summary id="pj-done-sum"></summary><div id="pj-done"></div></details>
+      </div>
+      <div id="life-wish" hidden>
+        <div id="ws-list"></div>
+        <div class="empty" id="ws-empty"><strong>Your wishlist is empty</strong>Add something you're saving for, like a new phone, and watch it fill up.</div>
+        <div id="ws-form-wrap"></div>
+        <button class="btn wide" id="ws-add" type="button">+ Add to my wishlist</button>
+      </div>
+      <div id="vision-box" hidden>
+        <div class="vis-head">
+          <div><h2 class="h2">My vision board</h2><p class="muted small">What you're working towards — keep it where you'll see it every day.</p></div>
+          <label class="btn primary" id="vis-add-btn">📷 Add picture<input type="file" id="vis-file" accept="image/*" multiple hidden></label>
+        </div>
+        <label class="vis-empty" id="vis-empty">
+          <span class="vis-empty-ic">🌟</span>
+          <b>Add your vision board</b>
+          <span>Tap to choose a photo or screenshot of your board</span>
+          <input type="file" id="vis-file2" accept="image/*" multiple hidden>
+        </label>
+        <div class="vis-list" id="vis-list"></div>
+        <div class="sav-card vw-card">
+          <div class="sav-head"><h2 class="h2">✍️ My visions &amp; actions</h2><span class="muted small" id="vw-count"></span></div>
+          <p class="muted small">Write each vision, and next to it the action that moves you towards it. Tick the action when it's done.</p>
+          <div class="vw-cols" aria-hidden="true"><span>Vision</span><span>Action</span></div>
+          <ul class="vw-list" id="vw-list"></ul>
+          <div class="jr-bar"><span class="muted small" id="vw-status"></span><button class="btn small primary" id="vw-save" type="button">✓ Done</button></div>
+          <button class="btn wide" id="vw-add" type="button">+ Add a vision</button>
+        </div>
+      </div>
+      <div class="goal-hero" id="goal-hero">
+        <div class="gh-big" id="gh-big"></div>
+        <div class="gh-label" id="gh-label"></div>
+        <div class="gh-bar"><span id="gh-fill"></span></div>
+        <div class="gh-foot"><span id="gh-count"></span><button class="link" id="bday-change" type="button" hidden>Change birthday</button></div>
+        <div class="row bday-set" id="bday-set" hidden>
+          <input type="date" id="bday-input" aria-label="Your birthday">
+          <button class="btn primary" id="bday-save" type="button">Save</button>
+        </div>
+      </div>
+      <form class="row goal-add" id="goal-add">
+        <input id="goal-text" maxlength="200" placeholder="Add something to do…" autocomplete="off" required>
+        <button class="btn primary" type="submit">Add</button>
+      </form>
+      <ul class="list" id="goal-list"></ul>
+      <div class="empty" id="goal-empty"></div>
+      <details id="goal-done-wrap" open><summary id="goal-done-sum">Done</summary><ul class="list" id="goal-done"></ul></details>
+    </div>
+
+    <!-- Groups list -->
+    <div class="view scroll" id="view-groups" hidden>
+      <button class="btn primary wide" id="new-group" type="button">+ New group</button>
+      <ul class="list" id="group-list"></ul>
+      <div class="empty" id="group-empty"><strong>No groups yet</strong>Create a group, send the invite link, and share reminders, chat and a notes board.</div>
+    </div>
+
+    <!-- Inside a group -->
+    <div class="view" id="view-group" hidden>
+      <div class="seg tabs-in" role="tablist">
+        <button data-gtab="chat" class="on" type="button">Chat</button>
+        <button data-gtab="greminders" type="button">Reminders</button>
+        <button data-gtab="board" type="button">Board</button>
+      </div>
+      <div class="gpane" id="gpane-chat">
+        <div class="thread" id="thread"></div>
+        <form class="composer" id="composer">
+          <label class="attach" aria-label="Send a photo">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>
+            <input type="file" id="chat-photo" accept="image/*" hidden>
+          </label>
+          <button class="attach" id="loc-btn" type="button" aria-label="Share my location"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></button>
+          <textarea id="msg" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"></textarea>
+          <button class="send" id="send" type="submit" disabled aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12 2-12 2z"/></svg></button>
+        </form>
+      </div>
+      <div class="gpane scroll" id="gpane-greminders" hidden>
+        <button class="btn primary wide" id="new-grem" type="button">+ Group reminder</button>
+        <ul class="list" id="grem-list"></ul>
+        <div class="empty" id="grem-empty"><strong>No group reminders</strong>Everyone in the group sees these and gets a notification when one is added.</div>
+      </div>
+      <div class="gpane scroll" id="gpane-board" hidden>
+        <button class="btn primary wide" id="new-gnote" type="button">+ Add to board</button>
+        <div class="notes-grid" id="board-grid"></div>
+        <div class="empty" id="board-empty"><strong>The board is empty</strong>Pin notes and photos the whole group can see.</div>
+      </div>
+    </div>
+
+    <!-- Me -->
+    <!-- Life: documents, wishlist, focus, cycle -->
+    <div class="view scroll" id="view-life" hidden>
+      <div class="seg gseg" id="life-seg" role="tablist">
+        <button data-life="habits" class="on" type="button">🔁 Habits</button>
+        <button data-life="journal" type="button">📓 Journal</button>
+        <button data-life="focus" type="button">⏱ Focus</button>
+        <button data-life="people" type="button">🎉 People</button>
+        <button data-life="cycle" type="button" id="life-cycle-btn" hidden>🌸 Cycle</button>
+        <button data-life="docs" type="button">📄 Documents</button>
+      </div>
+      <div id="habit-box" hidden>
+        <form class="row goal-add" id="hb-add">
+          <input id="hb-name" maxlength="60" placeholder="New habit, e.g. 💧 Drink 8 glasses of water" autocomplete="off" required>
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <ul class="list" id="hb-list"></ul>
+        <div class="empty" id="hb-empty"><strong>No habits yet</strong>Add something you want to do every day: water, a walk, reading. Tick it each day and watch your streak grow.</div>
+      </div>
+      <div id="journal-box" hidden>
+        <textarea id="jr-today" rows="3" maxlength="500" placeholder="Today in one line… what happened, what you're grateful for"></textarea>
+        <div class="jr-bar"><span class="muted small jr-status" data-for="jr-today"></span><button class="btn small primary jr-save" type="button" data-for="jr-today">Save</button></div>
+        <ul class="list" id="jr-list"></ul>
+        <div class="empty" id="jr-empty"><strong>Your journal is empty</strong>Write one line a day. A month from now you'll see what you wrote today.</div>
+      </div>
+      <div id="people-box" hidden>
+        <form class="bud-add" id="pp-add">
+          <input id="pp-name" maxlength="50" placeholder="Name, e.g. Eddy" autocomplete="off" required>
+          <input id="pp-date" type="date" required aria-label="Birthday">
+          <button class="btn primary" id="pp-submit" type="submit">Add</button>
+          <button class="btn" id="pp-cancel" type="button" hidden>Cancel</button>
+        </form>
+        <p class="muted small">You'll get a notification 3 days before and on the day. Don't know the year? Any year is fine.</p>
+        <ul class="list" id="pp-list"></ul>
+        <div class="empty" id="pp-empty"><strong>No birthdays yet</strong>Add the people you never want to forget.</div>
+      </div>
+      <div id="life-docs" hidden>
+        <p class="muted small">Track when your documents expire. You get a reminder a month before and a week before. Only save names and dates here, not ID numbers.</p>
+        <ul class="list" id="dc-list"></ul>
+        <div class="empty" id="dc-empty"><strong>No documents yet</strong>Add your ID, passport, driving licence, insurance, car service, KRA PIN renewal…</div>
+        <div id="dc-form-wrap"></div>
+        <button class="btn wide" id="dc-add" type="button">+ Add a document or renewal</button>
+      </div>
+      <div id="life-focus" hidden>
+        <div class="fc-card">
+          <div class="fc-mode" id="fc-mode">Focus</div>
+          <div class="fc-time" id="fc-time">25:00</div>
+          <input id="fc-what" maxlength="60" placeholder="What are you working on? (optional)">
+          <div class="row center wrap">
+            <button class="btn primary" id="fc-start" type="button">▶ Start focus</button>
+            <button class="btn" id="fc-stop" type="button" hidden>■ Stop</button>
+          </div>
+          <div class="row center wrap fc-lens">
+            <label>Focus <select id="fc-len"><option>15</option><option>20</option><option selected>25</option><option>30</option><option>45</option><option>50</option><option>60</option><option>90</option></select> min</label>
+            <label>Break <select id="fc-brk"><option>3</option><option selected>5</option><option>10</option><option>15</option></select> min</label>
+          </div>
+        </div>
+        <div class="sav-card">
+          <h2 class="h2">📊 My focus</h2>
+          <div class="sum-grid" id="fc-stats"></div>
+          <div class="fc-week" id="fc-week"></div>
+          <ul class="list" id="fc-log"></ul>
+        </div>
+      </div>
+      <div id="life-cycle" hidden>
+        <div class="cy-hero" id="cy-hero"></div>
+        <div class="row wrap cy-acts"><button class="btn primary" id="cy-start" type="button">🩸 My period started</button><button class="btn primary" id="cy-end" type="button" hidden>✓ My period ended</button><input id="cy-date" type="date" aria-label="Date"></div>
+        <div class="bud-month cy-nav">
+          <button class="icon" id="cy-prev" type="button" aria-label="Previous month">‹</button>
+          <div class="grow" id="cy-label"></div>
+          <button class="icon" id="cy-next" type="button" aria-label="Next month">›</button>
+        </div>
+        <div class="cy-cal" id="cy-cal"></div>
+        <div class="cy-key"><span><i class="k-p"></i> Period</span><span><i class="k-n"></i> Expected</span><span><i class="k-o"></i> Ovulation</span><span><i class="k-f"></i> Fertile days</span></div>
+        <div class="sav-card">
+          <h2 class="h2">My cycle</h2>
+          <div class="row wrap cy-set"><label>Period lasts <input id="cy-plen" type="number" min="2" max="10" step="1"> days</label><label>Cycle length <input id="cy-clen" type="number" min="18" max="45" step="1"> days</label><button class="btn small primary" id="cy-save" type="button">✓ Done</button></div>
+          <p class="muted small" id="cy-note"></p>
+          <ul class="list" id="cy-hist"></ul>
+          <p class="muted small">Predictions are estimates based on your past cycles. They're not medical advice or a form of contraception. Everything here is private to your account.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="view scroll" id="view-me" hidden>
+      <div class="card stack invite-card">
+        <h2 class="h2">👥 Invite a friend</h2>
+        <p class="muted small">Send Flourish to a friend. They create their own account and get their own private app: their money, notes and habits are only theirs.</p>
+        <button class="btn primary" id="invite-btn" type="button">📲 Send invite</button>
+      </div>
+      <div class="card stack" id="pz-card">
+        <h2 class="h2">🎨 Make Flourish yours</h2>
+        <p class="muted small">Choose what you see, how it greets you and how it talks to you. Changes save on their own.</p>
+        <button class="btn" id="pz-setup" type="button">✨ Answer “What do I want Flourish for?” again</button>
+        <details class="pz"><summary>👋 Name &amp; greeting</summary>
+          <label>What should Flourish call you?<input id="pz-nick" maxlength="30" placeholder="e.g. Caro, Queen, Boss"></label>
+          <label>Greeting<select id="pz-greet"><option value="">Good morning / afternoon / evening</option><option value="Hello">Hello</option><option value="Hey">Hey</option><option value="Habari">Habari</option><option value="Welcome back">Welcome back</option><option value="custom">My own words…</option></select></label>
+          <input id="pz-greet-own" maxlength="40" placeholder="e.g. Rise and shine" hidden>
+        </details>
+        <details class="pz"><summary>🧭 Tabs &amp; start screen</summary>
+          <label>Open Flourish on<select id="pz-start"></select></label>
+          <p class="muted small">Show these tabs (Today and Me always stay):</p>
+          <div class="pz-checks" id="pz-tabs"></div>
+        </details>
+        <details class="pz"><summary>☀️ My Today page</summary>
+          <p class="muted small">Tick what to show. Use the arrows to move things up or down.</p>
+          <ul class="pz-order" id="pz-today"></ul>
+          <p class="muted small">Picture behind my greeting:</p>
+          <div class="row wrap"><label class="btn">🖼 Choose a picture<input type="file" id="pz-bg" accept="image/*" hidden></label><button class="btn ghost" id="pz-bg-off" type="button" hidden>Remove picture</button></div>
+        </details>
+        <details class="pz"><summary>💬 Daily verse or quote</summary>
+          <label>Show on Today<select id="pz-quote"><option value="off">Nothing</option><option value="faith">🙏 Bible verse</option><option value="money">💰 Money wisdom</option><option value="self">🌸 Self-care</option><option value="mixed">✨ A mix</option></select></label>
+        </details>
+        <details class="pz"><summary>💰 Money settings</summary>
+          <label>Currency<select id="pz-cur"><option value="KSh">KSh · Kenyan shilling</option><option value="USh">USh · Ugandan shilling</option><option value="TSh">TSh · Tanzanian shilling</option><option value="RWF">RWF · Rwandan franc</option><option value="₦">₦ · Naira</option><option value="GH₵">GH₵ · Cedi</option><option value="ZAR">ZAR · Rand</option><option value="$">$ · Dollar</option><option value="£">£ · Pound</option><option value="€">€ · Euro</option></select></label>
+          <p class="muted small">My own spending categories:</p>
+          <ul class="list" id="pz-cats"></ul>
+          <form class="row pz-catadd" id="pz-catadd"><input id="pz-cat-ic" maxlength="4" placeholder="🙏" aria-label="Emoji"><input id="pz-cat-n" maxlength="24" placeholder="e.g. Church, Kids, Business" required><button class="btn" type="submit">Add</button></form>
+          <p class="muted small">Names for my savings sections in Budget:</p>
+          <div class="pz-sav" id="pz-sav"></div>
+        </details>
+        <details class="pz"><summary>🔔 Reminder times</summary>
+          <label>Morning check-in time<input type="time" id="pz-morning" value="07:30"></label>
+          <label class="check-row"><input type="checkbox" id="pz-quiet"> <span>Quiet hours: no automatic nudges (habits, bills, birthdays) between</span></label>
+          <div class="row"><input type="time" id="pz-qfrom" value="22:00" aria-label="Quiet from"><span class="muted">and</span><input type="time" id="pz-qto" value="07:00" aria-label="Quiet until"></div>
+          <p class="muted small">Reminders you set yourself still ring at the time you chose.</p>
+        </details>
+        <details class="pz"><summary>🌍 Language &amp; assistant</summary>
+          <label>Language<select id="pz-lang"><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
+          <label>How the ✨ assistant talks<select id="pz-ai"><option value="friendly">😊 Friendly and warm</option><option value="direct">🎯 Straight to the point</option><option value="coach">🔥 Motivating coach</option></select></label>
+        </details>
+      </div>
+      <div class="card stack">
+        <div class="avatar-row">
+          <span class="av big" id="set-avatar" role="button" tabindex="0" aria-label="View my photo"></span>
+          <div class="stack tight">
+            <label class="btn">Change photo<input type="file" id="avatar-input" accept="image/*" hidden></label>
+            <button type="button" class="link" id="remove-avatar" hidden>Remove photo</button>
+          </div>
+        </div>
+        <label>Your name<input id="set-name" maxlength="40"></label>
+        <button class="btn" id="save-name" type="button">Save name</button>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">Colours &amp; font</h2>
+        <div class="seg" id="me-gender" role="radiogroup" aria-label="Style"><button type="button" data-g="f">👩 Woman's style</button><button type="button" data-g="m">👨 Man's style</button></div>
+        <div class="swatches" id="look-colors" role="radiogroup" aria-label="App colour"></div>
+        <label class="check-row look-own">🎨 Or pick my own colour <input type="color" id="look-custom" value="#B0446A"></label>
+        <div class="seg" id="look-mode" role="radiogroup" aria-label="Light or dark">
+          <button type="button" data-mode="auto">Auto</button>
+          <button type="button" data-mode="light">☀️ Light</button>
+          <button type="button" data-mode="dark">🌙 Dark</button>
+        </div>
+        <div class="font-list" id="look-fonts" role="radiogroup" aria-label="Font"></div>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">💾 Storage</h2>
+        <p class="muted small" id="st-text">Flourish is free with 1 GB of space shared by everyone who uses it. Pictures use the most.</p>
+        <div class="sum-bar st-bar" id="st-bar" hidden><span></span></div>
+        <button class="btn" id="st-check" type="button">Check how much I'm using</button>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">♻️ Backup &amp; restore</h2>
+        <p class="muted small" id="bk-last"></p>
+        <div class="row wrap"><button class="btn primary" id="bk-save" type="button">💾 Save a backup file</button><label class="btn" for="bk-file">♻️ Restore from a backup</label><input type="file" id="bk-file" accept=".json,application/json" hidden></div>
+        <p class="muted small">The backup has everything in Flourish. Keep it somewhere safe, like Google Drive. The Excel file (in Finances › Summary) is for reading, the backup file is for putting things back.</p>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">👋 Help</h2>
+        <div class="row wrap"><a class="btn primary" href="/manual.html" target="_blank" rel="noopener">📖 User manual</a><button class="btn" id="tour-again" type="button">Show the welcome tour</button><a class="btn" href="/disclaimer.html" target="_blank" rel="noopener">Disclaimer</a><a class="btn" href="/privacy.html" target="_blank" rel="noopener">Privacy policy</a><a class="btn" href="/terms.html" target="_blank" rel="noopener">Terms</a></div>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">👁 Hide my amounts</h2>
+        <p class="muted small">Blur every money figure so people around you can't see it. Tap the 👁 at the top, or any blurred amount, to show them.</p>
+        <label class="check-row"><input type="checkbox" id="eye-open"> <span>Hide amounts every time I open Flourish</span></label>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">🔒 App lock</h2>
+        <p class="muted small" id="lk-status">Lock Flourish with a 4-digit PIN so nobody can open your finances.</p>
+        <div class="row wrap"><button class="btn primary" id="lk-set" type="button">Set a PIN</button><button class="btn" id="lk-off" type="button" hidden>Turn off</button></div>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">📊 Weekly recap</h2>
+        <p class="muted small">Every Sunday at 6pm: your week's spending, habits and 3-things, with a button to email it to yourself.</p>
+        <label class="check-row"><input type="checkbox" id="wk-on"> <span>Send me a weekly recap</span></label>
+        <button class="btn" id="wk-now" type="button">See this week's recap now</button>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">Notifications</h2>
+        <p class="muted small" id="push-status"></p>
+        <button class="btn primary" id="enable-push" type="button">Turn on notifications</button>
+      </div>
+      <div class="card stack">
+        <h2 class="h2">Put Flourish on your home screen</h2>
+        <button class="btn primary wide" id="install-btn" type="button" hidden>📲 Install Flourish</button>
+        <p class="muted small"><b>Android:</b> in Chrome tap ⋮ → Install app. <b>Samsung Internet:</b> ☰ → Add page to → Home screen. <b>iPhone/iPad:</b> in Safari tap Share → Add to Home Screen.</p>
+      </div>
+      <button class="btn wide" id="signout" type="button">Sign out</button>
+      <p class="muted small center-text" id="me-email"></p>
+    </div>
+
+    <nav class="tabs" id="tabs">
+      <div class="side-brand" id="side-hide" role="button" tabindex="0" title="Hide this panel" aria-label="Hide the side panel"><span class="sb-full">Flourish</span><span class="sb-short">F</span><span class="sb-x" aria-hidden="true">«</span></div>
+      <button data-view="today" class="on" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>Today</button>
+      <button data-view="reminders" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>Reminders<span class="badge" id="rem-badge" hidden></span></button>
+      <button data-view="notes" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h6"/></svg>Notes</button>
+      <button data-view="goals" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Goals</button>
+      <button data-view="finances" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 14.5h2"/><path d="M6 6l9-3 1.5 3"/></svg>Finances</button>
+      <button data-view="life" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Life</button>
+      <button data-view="me" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</button>
+    </nav>
+  </section>
+</div>
+
+<!-- Sheets -->
+<div class="scrim" id="scrim" hidden></div>
+
+<form class="sheet" id="rem-sheet" hidden>
+  <h2 class="h2" id="rem-sheet-title">New reminder</h2>
+  <label>Remind about<input id="rem-text" required maxlength="140" placeholder="Pay rent"></label>
+  <label>When<input id="rem-when" type="datetime-local" required></label>
+  <label>Repeat<select id="rem-repeat"><option value="none">Once</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="yearly">Every year</option></select></label>
+  <label>Notes<textarea id="rem-notes" rows="2" maxlength="500" placeholder="Optional"></textarea></label>
+  <div class="row end"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div>
+</form>
+
+<form class="sheet" id="note-sheet" hidden>
+  <h2 class="h2" id="note-sheet-title">Note</h2>
+  <input id="note-title" maxlength="100" placeholder="Title" aria-label="Title">
+  <textarea id="note-text" rows="6" maxlength="5000" placeholder="Write something…" aria-label="Note"></textarea>
+  <div class="thumbs" id="note-thumbs"></div>
+  <label class="btn">📷 Add photos<input type="file" id="note-photo" accept="image/*" multiple hidden></label>
+  <div class="row end">
+    <button type="button" class="btn ghost danger" id="note-delete" hidden>Delete</button>
+    <span class="grow"></span>
+    <button type="button" class="btn ghost" data-close>Cancel</button>
+    <button class="btn primary" type="submit" id="note-save">Save</button>
+  </div>
+</form>
+
+<form class="sheet" id="group-sheet" hidden>
+  <h2 class="h2">New group</h2>
+  <label>Group name<input id="group-name" required maxlength="50" placeholder="Family, Team, Chama…"></label>
+  <div class="row end"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" type="submit">Create</button></div>
+</form>
+
+<div class="sheet" id="members-sheet" hidden>
+  <h2 class="h2" id="members-title">Members</h2>
+  <div class="stack" id="owner-tools">
+    <label>Group name<input id="rename-group" maxlength="50"></label>
+    <button class="btn" type="button" id="rename-go">Save name</button>
+    <button class="btn primary" type="button" id="invite-go">🔗 Invite people</button>
+    <div class="invite-box" id="invite-box" hidden>
+      <div class="muted small">Send this link. Anyone with it can join until you make a new one.</div>
+      <div class="link-text" id="invite-link"></div>
+      <div class="row wrap">
+        <a class="btn" id="invite-wa" target="_blank" rel="noopener">WhatsApp</a>
+        <button class="btn" type="button" id="invite-copy">Copy link</button>
+        <button class="btn ghost" type="button" id="invite-new">New link</button>
+      </div>
+    </div>
+  </div>
+  <ul class="list" id="member-list"></ul>
+  <div class="row end">
+    <button type="button" class="btn ghost danger" id="leave-group">Leave group</button>
+    <button type="button" class="btn ghost danger" id="delete-group" hidden>Delete group</button>
+    <span class="grow"></span>
+    <button type="button" class="btn" data-close>Close</button>
+  </div>
+</div>
+
+<div class="sheet" id="share-sheet" hidden>
+  <h2 class="h2">Send this reminder</h2>
+  <p class="muted small">Anyone with the link can see it and add it to their calendar or their Flourish.</p>
+  <div class="link-text" id="share-link"></div>
+  <div class="row wrap">
+    <a class="btn primary" id="share-wa" target="_blank" rel="noopener">WhatsApp</a>
+    <button class="btn" type="button" id="share-copy">Copy link</button>
+    <button class="btn" type="button" id="share-more" hidden>More…</button>
+  </div>
+  <div class="row end"><button type="button" class="btn" data-close>Done</button></div>
+</div>
+
+<form class="sheet" id="loc-sheet" hidden>
+  <h2 class="h2">Share where you are</h2>
+  <label>Say where you are<input id="loc-note" maxlength="100" placeholder="At the office, on my way home…"></label>
+  <label class="check-row"><input type="checkbox" id="loc-pin" checked> Include my map location</label>
+  <p class="muted small" id="loc-status">Your phone will ask to use your location. Only this group sees it.</p>
+  <div class="row end"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" type="submit" id="loc-send">Share</button></div>
+</form>
+
+<div class="sheet" id="confirm-sheet" hidden>
+  <h2 class="h2" id="confirm-title">Are you sure?</h2>
+  <p class="muted" id="confirm-body"></p>
+  <div class="row end"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn danger-fill" id="confirm-go">Delete</button></div>
+</div>
+
+<div class="sheet" id="info-sheet" hidden>
+  <h2 class="h2" id="info-title"></h2>
+  <div id="info-body"></div>
+  <div class="row end"><a class="btn" id="info-mail" hidden>📧 Email it to me</a><button type="button" class="btn primary" data-close>Close</button></div>
+</div>
+
+<button class="ai-fab" id="ai-fab" type="button" aria-label="Ask Flourish Assistant" title="Ask Flourish Assistant" hidden>✨</button>
+<div class="sheet ai-sheet" id="ai-sheet" hidden>
+  <div class="ai-head"><h2 class="h2">✨ Flourish Assistant</h2><button class="link" id="ai-clear" type="button">New chat</button><button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+  <div class="ai-msgs" id="ai-msgs" aria-live="polite"></div>
+  <div class="ai-chips" id="ai-chips"></div>
+  <form class="ai-form" id="ai-form"><textarea id="ai-in" rows="1" maxlength="1000" placeholder="Ask me anything…"></textarea><button class="btn primary" id="ai-send" type="submit" aria-label="Send">➤</button></form>
+  <label class="check-row ai-use"><input type="checkbox" id="ai-usedata" checked> <span>Let the assistant see my Flourish data (money, plans, habits) to answer</span></label>
+</div>
+
+<button class="qa-fab" id="qa-fab" type="button" aria-label="Quick add" title="Quick add" hidden>＋</button>
+<div class="sheet" id="qa-sheet" hidden>
+  <div class="ai-head"><h2 class="h2">Quick add</h2><button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+  <div class="qa-grid" id="qa-grid"></div>
+</div>
+
+<div class="sheet" id="sr-sheet" hidden>
+  <div class="ai-head"><input id="sr-in" class="sr-in" type="search" placeholder="Search notes, reminders, spending…" autocomplete="off"><button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+  <p class="muted small" id="sr-hint">Type at least 2 letters. I look through reminders, notes, goals, projects, habits, spending, journal, people and accounts.</p>
+  <ul class="list sr-list" id="sr-list"></ul>
+</div>
+
+<div class="sheet" id="mp-sheet" hidden>
+  <div class="ai-head"><h2 class="h2">📩 Paste M-Pesa SMS</h2><button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+  <p class="muted small">Copy the M-Pesa message from your SMS app and paste it here. You can paste a few at once.</p>
+  <textarea id="mp-text" rows="4" placeholder="e.g. SLK4H7XYZ1 Confirmed. Ksh500.00 paid to NAIVAS…"></textarea>
+  <div class="row wrap"><button class="btn" id="mp-read" type="button">Read it</button><label class="check-row"><input type="checkbox" id="mp-fee" checked> <span>Include M-Pesa fees</span></label></div>
+  <div class="mp-list" id="mp-list"></div>
+  <div class="row end"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn primary" id="mp-save" hidden>Add ticked</button></div>
+</div>
+
+<form class="sheet" id="spl-form" hidden>
+  <div class="ai-head"><h2 class="h2">➗ Split a bill</h2><button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+  <label>What was it?<input id="spl-what" maxlength="80" placeholder="e.g. Dinner at Java"></label>
+  <label>Total<input id="spl-total" type="number" inputmode="decimal" min="0" step="any" required></label>
+  <label>Who's paying you back? One per line. Add an amount if theirs is different.<textarea id="spl-people" rows="3" placeholder="Wanjiku&#10;Brian&#10;Achieng 1200"></textarea></label>
+  <label class="check-row"><input type="checkbox" id="spl-me" checked> <span>I'm sharing it too (split includes me)</span></label>
+  <label class="check-row"><input type="checkbox" id="spl-spend" checked> <span>Add my share to Spent</span></label>
+  <div class="spl-out" id="spl-out"></div>
+  <div class="row end"><button type="button" class="btn" id="spl-wa">💬 Send on WhatsApp</button><button type="submit" class="btn primary" id="spl-save">Add to Owed to me</button></div>
+</form>
+
+<div class="sheet tour" id="tour-sheet" hidden>
+  <div class="tour-ic" id="tour-ic"></div>
+  <h2 class="h2" id="tour-h"></h2>
+  <p class="muted" id="tour-p"></p>
+  <div class="tour-dots" id="tour-dots"></div>
+  <div class="row end"><button type="button" class="btn ghost" id="tour-skip">Skip</button><button type="button" class="btn primary" id="tour-next">Next</button></div>
+</div>
+
+<div class="sheet" id="setup-sheet" hidden>
+  <h2 class="h2">What do you want Flourish for?</h2>
+  <p class="muted">Pick all that fit. I'll set up your tabs and Today page to match. You can change anything later in Me.</p>
+  <div class="setup-grid" id="setup-grid"></div>
+  <div class="row end"><button type="button" class="btn ghost" id="setup-skip">Skip</button><button type="button" class="btn primary" id="setup-go">Set it up</button></div>
+</div>
+
+<div class="sheet" id="gender-sheet" hidden>
+  <h2 class="h2">Who is this Flourish for?</h2>
+  <p class="muted">This sets the app's style. You can change it any time in Me.</p>
+  <div class="row"><button type="button" class="btn primary grow" data-pickg="f">👩 Woman</button><button type="button" class="btn primary grow" data-pickg="m">👨 Man</button></div>
+</div>
+
+<div class="lock" id="lock" hidden>
+  <div class="lock-in">
+    <div class="lock-logo">🌸</div>
+    <div class="h2" id="lock-title">Enter your PIN</div>
+    <div class="lock-dots" id="lock-dots"><i></i><i></i><i></i><i></i></div>
+    <div class="lock-pad" id="lock-pad"></div>
+    <button class="link" id="lock-forgot" type="button">Forgot PIN?</button>
+  </div>
+</div>
+
+<div class="viewer" id="viewer" hidden><img id="viewer-img" alt=""><button class="icon light" id="viewer-close" type="button" aria-label="Close">✕</button></div>
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>
